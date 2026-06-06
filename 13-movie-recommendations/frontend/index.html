@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CineAI – Movie Recommendations</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f0f13;
+      color: #e0e0e0;
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: #1a1a24;
+      border-bottom: 1px solid #2a2a3a;
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    header h1 { font-size: 1.5rem; font-weight: 700; color: #7c6ff7; }
+    header span { color: #888; font-size: 0.9rem; }
+
+    /* ── Layout ── */
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 0;
+      height: calc(100vh - 61px);
+    }
+
+    /* ── Movie list ── */
+    .movies-pane {
+      overflow-y: auto;
+      padding: 24px;
+    }
+    .movies-pane h2 { font-size: 1rem; color: #888; text-transform: uppercase; letter-spacing: .1em; margin-bottom: 16px; }
+
+    .movies-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 16px;
+    }
+
+    .movie-card {
+      background: #1a1a24;
+      border: 1px solid #2a2a3a;
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color .2s, transform .15s;
+    }
+    .movie-card:hover { border-color: #4a4a6a; transform: translateY(-2px); }
+    .movie-card.watched { opacity: .55; }
+    .movie-card.watched .watch-btn { background: #2a4a2a; color: #5cb85c; border-color: #5cb85c; cursor: default; }
+
+    .card-genre {
+      font-size: .7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      color: #7c6ff7;
+    }
+    .card-title { font-size: 1rem; font-weight: 700; line-height: 1.3; }
+    .card-meta { font-size: .78rem; color: #888; }
+    .card-desc { font-size: .8rem; color: #aaa; line-height: 1.5; flex: 1; }
+    .card-rating {
+      font-size: .82rem;
+      font-weight: 600;
+      color: #f0c040;
+    }
+
+    .watch-btn {
+      margin-top: auto;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid #4a4a6a;
+      background: transparent;
+      color: #e0e0e0;
+      font-size: .82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .2s, color .2s;
+    }
+    .watch-btn:hover:not(:disabled) { background: #7c6ff7; border-color: #7c6ff7; color: #fff; }
+    .watch-btn:disabled { opacity: .6; cursor: not-allowed; }
+
+    /* ── Recommendations sidebar ── */
+    .recs-pane {
+      background: #13131c;
+      border-left: 1px solid #2a2a3a;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .recs-header {
+      padding: 20px 20px 12px;
+      border-bottom: 1px solid #2a2a3a;
+    }
+    .recs-header h2 { font-size: .85rem; color: #888; text-transform: uppercase; letter-spacing: .1em; }
+    .recs-header p { font-size: .78rem; color: #555; margin-top: 4px; }
+
+    .recs-list {
+      overflow-y: auto;
+      flex: 1;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .rec-card {
+      background: #1a1a24;
+      border: 1px solid #2a2a3a;
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .rec-title { font-size: .9rem; font-weight: 700; margin-bottom: 4px; }
+    .rec-genre { font-size: .7rem; color: #7c6ff7; font-weight: 600; text-transform: uppercase; margin-bottom: 6px; }
+    .rec-reason { font-size: .78rem; color: #aaa; line-height: 1.5; }
+
+    /* ── Loading / empty states ── */
+    .loading {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 40px 20px;
+      color: #555;
+      font-size: .85rem;
+      text-align: center;
+    }
+    .spinner {
+      width: 28px;
+      height: 28px;
+      border: 3px solid #2a2a3a;
+      border-top-color: #7c6ff7;
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .watched-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      background: #2a4a2a;
+      color: #5cb85c;
+      border-radius: 4px;
+      font-size: .7rem;
+      font-weight: 700;
+      margin-left: 6px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>CineAI</h1>
+  <span>AI-powered movie recommendations</span>
+</header>
+
+<div class="layout">
+
+  <!-- Movie catalog -->
+  <main class="movies-pane">
+    <h2>All Movies</h2>
+    <div class="movies-grid" id="movies-grid">
+      <div class="loading"><div class="spinner"></div>Loading movies…</div>
+    </div>
+  </main>
+
+  <!-- AI Recommendations -->
+  <aside class="recs-pane">
+    <div class="recs-header">
+      <h2>AI Recommendations</h2>
+      <p>Updates after you mark a movie as watched</p>
+    </div>
+    <div class="recs-list" id="recs-list">
+      <div class="loading"><div class="spinner"></div>Generating recommendations…</div>
+    </div>
+  </aside>
+
+</div>
+
+<script>
+  const API = '';   // same origin
+  let watchedIds = new Set();
+
+  /* ── Fetch all movies and watched IDs in parallel ── */
+  async function init() {
+    const [moviesRes, watchedRes] = await Promise.all([
+      fetch(`${API}/api/movies/`),
+      fetch(`${API}/api/reviews/watched/`),
+    ]);
+    const movies = await moviesRes.json();
+    const { watched_ids } = await watchedRes.json();
+    watchedIds = new Set(watched_ids);
+    renderMovies(movies);
+    loadRecommendations();
+  }
+
+  /* ── Render movie grid ── */
+  function renderMovies(movies) {
+    const grid = document.getElementById('movies-grid');
+    if (!movies.length) {
+      grid.innerHTML = '<div class="loading">No movies found.</div>';
+      return;
+    }
+    grid.innerHTML = movies.map(m => movieCard(m)).join('');
+  }
+
+  function movieCard(m) {
+    const watched = watchedIds.has(m.id);
+    return `
+      <div class="movie-card ${watched ? 'watched' : ''}" id="card-${m.id}">
+        <div class="card-genre">${m.genre}</div>
+        <div class="card-title">${m.title}${watched ? '<span class="watched-badge">Watched</span>' : ''}</div>
+        <div class="card-meta">${m.director} &middot; ${m.year}</div>
+        <div class="card-desc">${m.description}</div>
+        <div class="card-rating">&#9733; ${m.rating}</div>
+        <button
+          class="watch-btn"
+          id="btn-${m.id}"
+          onclick="markWatched('${m.id}', this)"
+          ${watched ? 'disabled' : ''}>
+          ${watched ? 'Watched ✓' : 'Mark as Watched'}
+        </button>
+      </div>`;
+  }
+
+  /* ── Mark a movie as watched ── */
+  async function markWatched(movieId, btn) {
+    btn.disabled = true;
+    btn.textContent = 'Saving…';
+
+    try {
+      const res = await fetch(`${API}/api/reviews/${movieId}/watched`, { method: 'POST' });
+      if (!res.ok) throw new Error('Failed');
+
+      watchedIds.add(movieId);
+
+      // Update card visually without full re-render
+      const card = document.getElementById(`card-${movieId}`);
+      card.classList.add('watched');
+      btn.textContent = 'Watched ✓';
+      btn.classList.add('watch-btn');   // re-apply for green style via .watched parent
+      btn.style.background = '#2a4a2a';
+      btn.style.color = '#5cb85c';
+      btn.style.borderColor = '#5cb85c';
+
+      // Add watched badge to title
+      const titleEl = card.querySelector('.card-title');
+      if (!titleEl.querySelector('.watched-badge')) {
+        titleEl.insertAdjacentHTML('beforeend', '<span class="watched-badge">Watched</span>');
+      }
+
+      // ── KEY FIX: refresh recommendations with updated watch history ──
+      loadRecommendations();
+
+    } catch (e) {
+      btn.disabled = false;
+      btn.textContent = 'Mark as Watched';
+      alert('Could not save. Please try again.');
+    }
+  }
+
+  /* ── Load / refresh recommendations ── */
+  async function loadRecommendations() {
+    const list = document.getElementById('recs-list');
+    list.innerHTML = '<div class="loading"><div class="spinner"></div>Generating recommendations…</div>';
+
+    try {
+      const res = await fetch(`${API}/api/ratings/recommendations/user`);
+      const data = await res.json();
+      renderRecommendations(data.recommendations, data.watched_count);
+    } catch (e) {
+      list.innerHTML = '<div class="loading">Could not load recommendations.</div>';
+    }
+  }
+
+  function renderRecommendations(recs, watchedCount) {
+    const list = document.getElementById('recs-list');
+    if (!recs || !recs.length) {
+      list.innerHTML = '<div class="loading">No recommendations yet. Mark a movie as watched to get started!</div>';
+      return;
+    }
+
+    const header = watchedCount > 0
+      ? `<p style="font-size:.75rem;color:#555;padding:0 0 8px">Based on ${watchedCount} watched movie${watchedCount > 1 ? 's' : ''}</p>`
+      : '<p style="font-size:.75rem;color:#555;padding:0 0 8px">Popular picks to get you started</p>';
+
+    list.innerHTML = header + recs.map(r => `
+      <div class="rec-card">
+        <div class="rec-title">${r.title}</div>
+        <div class="rec-genre">${r.genre}</div>
+        <div class="rec-reason">${r.reason}</div>
+      </div>`).join('');
+  }
+
+  init();
+</script>
+</body>
+</html>
